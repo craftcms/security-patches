@@ -194,10 +194,11 @@ class Extension implements BootstrapInterface
             }
         }
 
-        // Requests from JavaScript get their headers from the app/api-headers action
+        // Requests from JavaScript get their headers from the app/api-headers action, and then from each
+        // app/process-api-response-headers response
         Event::on(AppController::class, Controller::EVENT_AFTER_ACTION, function(ActionEvent $event) {
             if (
-                $event->action->id === 'api-headers' &&
+                in_array($event->action->id, ['api-headers', 'process-api-response-headers'], true) &&
                 $event->result instanceof Response &&
                 is_array($event->result->data)
             ) {
@@ -316,9 +317,10 @@ class Extension implements BootstrapInterface
             return Craft::$app->getVersion();
         }
 
-        foreach (Craft::$app->getPlugins()->getAllPlugins() as $plugin) {
-            if ($plugin->packageName === $package) {
-                return $plugin->getVersion();
+        // Disabled plugins count too, as they do in the X-Craft-System header
+        foreach (Craft::$app->getPlugins()->getAllPluginInfo() as $info) {
+            if (!empty($info['isInstalled']) && ($info['packageName'] ?? null) === $package) {
+                return $info['version'] ?? null;
             }
         }
 
