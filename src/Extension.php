@@ -49,22 +49,6 @@ use craft\events\UpdateReleaseEvent;
  */
 class Extension implements BootstrapInterface
 {
-    private $handledVersions = [
-        'craftcms/cms' => [
-            '3.9.15',
-            '4.14.15',
-            '4.18.9',
-            '5.6.17',
-            '4.18.10',
-            '5.11.2',
-            '5.12.6',
-        ],
-        'craftcms/commerce' => [
-            '4.12.5',
-            '5.7.10',
-        ],
-    ];
-
     private $criteriaKeys = [
         'contenttable',
         'from',
@@ -83,7 +67,8 @@ class Extension implements BootstrapInterface
 
     /**
      * @var array The advisories this extension mitigates, with the releases that fix them for each package. Craft
-     * Console stops counting an advisory against an install once the install reports that it's mitigated.
+     * Console stops counting an advisory against an install once the install reports that it's mitigated, and Craft
+     * doesn't flag the releases that fix them as critical updates.
      */
     private $mitigations = [
         // CVE-2024-56145
@@ -172,13 +157,14 @@ class Extension implements BootstrapInterface
             defined(sprintf('%s::EVENT_IS_CRITICAL', UpdateRelease::class))
         ) {
             Event::on(UpdateRelease::class, UpdateRelease::EVENT_IS_CRITICAL, function(UpdateReleaseEvent $event) {
+                // Releases that fix an advisory this extension mitigates aren't critical for this install
                 /** @var UpdateRelease $release */
                 $release = $event->sender;
-                if (
-                    isset($this->handledVersions[$event->update->packageName]) &&
-                    in_array($release->version, $this->handledVersions[$event->update->packageName])
-                ) {
-                    $event->handled = true;
+                foreach ($this->mitigations as $packages) {
+                    if (in_array($release->version, $packages[$event->update->packageName] ?? [], true)) {
+                        $event->handled = true;
+                        break;
+                    }
                 }
             });
         }
