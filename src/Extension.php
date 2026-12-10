@@ -353,7 +353,7 @@ class Extension implements BootstrapInterface
      */
     private function absoluteUrl($url)
     {
-        if (!is_string($url) || !preg_match('/^https?:\/\/[\x21-\x7E]+$/i', $url)) {
+        if (!is_string($url) || !preg_match('/^https?:\/\/[\x21-\x7E]+\z/i', $url)) {
             return null;
         }
         return $url;
