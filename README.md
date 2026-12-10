@@ -29,6 +29,15 @@ composer require craftcms/security-patches:dev-main
 
 ## Mitigated Security Advisories
 
+- `GHSA-vr5f-x4ch-vcpx` (SQL injection)
+  - Affects Craft CMS 4.0.0 – 4.18.9 and 5.0.0 – 5.12.5
+  - Fixed in Craft CMS 4.18.10 and 5.12.6
+- `GHSA-fq7x-r2p3-q6vp` (SQL injection)
+  - Affects Craft Commerce 4.0.0 – 4.12.4 and 5.0.0 – 5.7.9
+  - Fixed in Craft Commerce 4.12.5 and 5.7.10
+- `GHSA-mjj9-pjh4-r48g` (SQL injection)
+  - Affects Craft CMS 4.0.0 – 4.18.9 and 5.0.0 – 5.12.5
+  - Fixed in Craft CMS 4.18.10 and 5.12.6
 - `GHSA-qcvp-ggx3-97r6` (SQL injection)
   - Affects Craft CMS 4.0.0 – 4.18.8 and 5.0.0 – 5.11.1
   - Fixed in Craft CMS 4.18.9 and 5.11.2
