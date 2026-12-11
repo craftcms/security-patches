@@ -32,6 +32,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Throwable;
 use yii\base\ActionEvent;
 use yii\base\Application;
@@ -203,6 +204,9 @@ class Extension implements BootstrapInterface
                 is_array($event->result->data)
             ) {
                 $event->result->data += $this->apiHeaders();
+                if (isset($event->result->data['X-Craft-Health'])) {
+                    $event->result->data['X-Craft-Health'] = $this->withDisallowRobots($event->result->data['X-Craft-Health']);
+                }
             }
         });
     }
@@ -223,8 +227,65 @@ class Extension implements BootstrapInterface
                     $request = $request->withHeader($name, $value);
                 }
             }
+            if ($request->hasHeader('X-Craft-Health')) {
+                $request = $request->withHeader('X-Craft-Health', $this->withDisallowRobots($request->getHeaderLine('X-Craft-Health')));
+            }
             return $request;
         }), 'security-patches');
+
+        // Pushed after Guzzle's http_errors middleware, so it also sees error responses, which Craft processes too
+        $handler->push(Middleware::mapResponse(function(ResponseInterface $response) {
+            return $this->handleAllowTrials($response);
+        }), 'security-patches-allow-trials');
+    }
+
+    /**
+     * Adds `disallowRobots` to an `X-Craft-Health` header, if Craft didn't.
+     *
+     * The Craft API only sends `X-Craft-Allow-Trials` to console requests that report `disallowRobots`, because it
+     * means the install handles the header on console requests. This extension does, with [[handleAllowTrials()]].
+     *
+     * @param string $health
+     * @return string
+     */
+    private function withDisallowRobots(string $health): string
+    {
+        if (preg_match('/(^|,)\s*disallowRobots:/', $health)) {
+            return $health;
+        }
+        return sprintf('%s,disallowRobots:%d', $health, Craft::$app->getConfig()->getGeneral()->disallowRobots);
+    }
+
+    /**
+     * Handles a Craft API response's `X-Craft-Allow-Trials` header on console requests.
+     *
+     * Craft caches the header under the request's hostname, which console requests don't have, so they throw an
+     * exception (craftcms/cms#21655). This caches it under the control panel's host instead, as Craft does with the
+     * license info, and removes it from the response.
+     *
+     * @param ResponseInterface $response
+     * @return ResponseInterface
+     */
+    private function handleAllowTrials(ResponseInterface $response): ResponseInterface
+    {
+        if (!$response->hasHeader('X-Craft-Allow-Trials') || !Craft::$app->getRequest()->getIsConsoleRequest()) {
+            return $response;
+        }
+
+        try {
+            $baseCpUrl = $this->absoluteUrl(Craft::$app->getConfig()->getGeneral()->baseCpUrl);
+            $host = $baseCpUrl ? parse_url($baseCpUrl, PHP_URL_HOST) : null;
+            if ($host) {
+                $value = $response->getHeaderLine('X-Craft-Allow-Trials');
+                // Craft 3 caches a boolean, and later versions an integer
+                $value = version_compare(Craft::$app->getVersion(), '4.0.0-alpha', '<') ? (bool)$value : (int)$value;
+                Craft::$app->getCache()->set('editionTestableDomain@' . strtolower($host), $value, 31536000);
+            }
+        } catch (Throwable $e) {
+            Craft::warning("Couldn’t cache the Craft API’s trial info: {$e->getMessage()}", __METHOD__);
+        }
+
+        return $response->withoutHeader('X-Craft-Allow-Trials');
     }
 
     /**
@@ -265,7 +326,7 @@ class Extension implements BootstrapInterface
                 $headers['X-Craft-Cp-Url'] = $cpUrl;
             }
             $generalConfig = Craft::$app->getConfig()->getGeneral();
-            $headers['X-Craft-Health'] = sprintf('devMode:%d,allowAdminChanges:%d', $generalConfig->devMode, $generalConfig->allowAdminChanges);
+            $headers['X-Craft-Health'] = sprintf('devMode:%d,allowAdminChanges:%d,disallowRobots:%d', $generalConfig->devMode, $generalConfig->allowAdminChanges, $generalConfig->disallowRobots);
             // Web requests send the request's host, so console requests send the control panel's
             if (
                 Craft::$app->getRequest()->getIsConsoleRequest() &&
