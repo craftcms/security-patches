@@ -205,7 +205,7 @@ class Extension implements BootstrapInterface
             ) {
                 $event->result->data += $this->apiHeaders();
                 if (isset($event->result->data['X-Craft-Health'])) {
-                    $event->result->data['X-Craft-Health'] = $this->withDisallowRobots($event->result->data['X-Craft-Health']);
+                    $event->result->data['X-Craft-Health'] = $this->withHealthFields($event->result->data['X-Craft-Health']);
                 }
             }
         });
@@ -228,7 +228,7 @@ class Extension implements BootstrapInterface
                 }
             }
             if ($request->hasHeader('X-Craft-Health')) {
-                $request = $request->withHeader('X-Craft-Health', $this->withDisallowRobots($request->getHeaderLine('X-Craft-Health')));
+                $request = $request->withHeader('X-Craft-Health', $this->withHealthFields($request->getHeaderLine('X-Craft-Health')));
             }
             return $request;
         }), 'security-patches');
@@ -240,20 +240,26 @@ class Extension implements BootstrapInterface
     }
 
     /**
-     * Adds `disallowRobots` to an `X-Craft-Health` header, if Craft didn't.
+     * Adds `disallowRobots` and `enableTwigSandbox` to an `X-Craft-Health` header, if Craft didn't.
      *
      * The Craft API only sends `X-Craft-Allow-Trials` to console requests that report `disallowRobots`, because it
      * means the install handles the header on console requests. This extension does, with [[handleAllowTrials()]].
      *
+     * `enableTwigSandbox` is only added for Craft versions that have the setting (4.17.0+ and 5.9.0+).
+     *
      * @param string $health
      * @return string
      */
-    private function withDisallowRobots(string $health): string
+    private function withHealthFields(string $health): string
     {
-        if (preg_match('/(^|,)\s*disallowRobots:/', $health)) {
-            return $health;
+        $generalConfig = Craft::$app->getConfig()->getGeneral();
+        if (!preg_match('/(^|,)\s*disallowRobots:/', $health)) {
+            $health .= sprintf(',disallowRobots:%d', $generalConfig->disallowRobots);
         }
-        return sprintf('%s,disallowRobots:%d', $health, Craft::$app->getConfig()->getGeneral()->disallowRobots);
+        if (property_exists($generalConfig, 'enableTwigSandbox') && !preg_match('/(^|,)\s*enableTwigSandbox:/', $health)) {
+            $health .= sprintf(',enableTwigSandbox:%d', $generalConfig->enableTwigSandbox);
+        }
+        return $health;
     }
 
     /**
